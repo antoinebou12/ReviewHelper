@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, LogIn, ShieldCheck, LoaderCircle } from "lucide-react";
 import { providerConnection, type LoginProvider } from "./api";
-import type { Review } from "./types";
 import { safeLink } from "./types";
 
 const LOGIN_COPY: Record<
@@ -153,59 +152,6 @@ export function ProviderLogin({ provider }: { provider: LoginProvider }) {
         <p className="form-error" role="alert">
           {error}
         </p>
-      )}
-    </section>
-  );
-}
-
-export function JiraTable({ review }: { review: Review }) {
-  return (
-    <section className="jira-panel" aria-label="Linked Jira issues">
-      <div className="jira-heading">
-        <h3>Linked Jira issues</h3>
-        <span>PR-wide context</span>
-      </div>
-      <p>Issues linked in the pull request description or discussion.</p>
-      <div className="jira-table-scroll">
-        <table className="jira-table">
-          <thead>
-            <tr>
-              <th scope="col">Issue</th>
-              <th scope="col">Summary</th>
-              <th scope="col">Status</th>
-              <th scope="col">Assignee</th>
-              <th scope="col">Priority</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(review.issues || []).map((issue) => (
-              <tr key={issue.url}>
-                <td>
-                  <a
-                    href={safeLink(issue.url)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {issue.key} <ExternalLink size={11} />
-                  </a>
-                  <small>{issue.issue_type}</small>
-                </td>
-                <td>
-                  {issue.summary}
-                  {issue.note && <small>{issue.note}</small>}
-                </td>
-                <td>
-                  <span className="jira-status">{issue.status}</span>
-                </td>
-                <td>{issue.assignee || "Not loaded"}</td>
-                <td>{issue.priority || "Not loaded"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {review.provider === "demo" && (
-        <p className="subtle-caption">Fictional Jira data for this example.</p>
       )}
     </section>
   );

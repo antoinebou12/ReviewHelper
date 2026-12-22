@@ -14,11 +14,14 @@ import httpx
 
 from .analysis import group_review
 from .entra import entra, github_login
+from .graph import GENERATED, find_links
 from .jira import load_issues
 from .models import Comment, FileChange, Review
 
 MAX_PAGES = 10
 MAX_BODY = 8_000_000
+MAX_SOURCES = 100
+RAW_GITHUB = "https://raw.githubusercontent.com"
 TOKEN_ENV = {
     "github": "GITHUB_TOKEN",
     "gitlab": "GITLAB_TOKEN",
@@ -92,6 +95,8 @@ class ProviderClient:
     ):
         self.location = location
         self.warnings: list[str] = []
+        # Whole files at the head commit, held only until links between files are resolved.
+        self.sources: dict[str, str] = {}
         headers = {"Accept": "application/json", "User-Agent": "review-helper/0.1"}
         token = token or os.getenv(TOKEN_ENV[location.provider])
         if location.provider == "github" and not token:
@@ -116,7 +121,11 @@ class ProviderClient:
 
     async def request(self, url: str, params: dict | None = None, *, raw: bool = False):
         # Pagination and provider redirects must remain on the configured API origin.
-        if urlsplit(url).netloc != urlsplit(self.location.api).netloc or urlsplit(url).scheme != "https":
+        allowed = {urlsplit(self.location.api).netloc}
+        if self.location.provider == "github" and "Authorization" not in self.http.headers:
+            # Public files only. A request with credentials never leaves the API origin.
+            allowed.add(urlsplit(RAW_GITHUB).netloc)
+        if urlsplit(url).netloc not in allowed or urlsplit(url).scheme != "https":
             raise ProviderError("The provider returned a link outside its API origin.")
         try:
             async with self.http.stream("GET", url, params=params) as response:
@@ -195,6 +204,9 @@ class ProviderClient:
         try:
             review = await getattr(self, f"load_{self.location.provider}")()
             review.issues = await load_issues(review)
+            await self.load_sources(review)
+            # Reading megabytes of text takes seconds on a huge PR, so other requests keep running.
+            review.links = await asyncio.to_thread(find_links, review, self.sources)
             review.warnings.extend(self.warnings)
             if not review.tree:
                 review.warnings.append(
@@ -203,6 +215,54 @@ class ProviderClient:
             return group_review(review)
         finally:
             await self.http.aclose()
+
+    async def load_sources(self, review: Review) -> None:
+        """Read changed text files in full, because most mentions of other files are outside the diff."""
+        wanted = [
+            f.path
+            for f in review.files
+            # The patch of an added file already holds the whole file.
+            if f.patch
+            and not GENERATED.search(f.path)
+            and f.path not in self.sources
+            and f.status != "deleted"
+            and f.status != "added"
+        ]
+        limit = MAX_SOURCES
+        if self.location.provider == "bitbucket" and "Authorization" not in self.http.headers:
+            limit = 20  # Anonymous Bitbucket allows 60 requests an hour.
+        semaphore = asyncio.Semaphore(8)
+
+        async def read(path: str) -> bool:
+            async with semaphore:
+                try:
+                    self.sources[path] = await self.source(path, review.head_sha)
+                    return True
+                except ProviderError:
+                    return False
+
+        missing = len(wanted) - sum(await asyncio.gather(*(read(path) for path in wanted[:limit])))
+        if missing:
+            self.warnings.append(
+                f"{missing} changed file{'s' if missing != 1 else ''} could not be read in full, "
+                "so the graph may miss some links."
+            )
+
+    async def source(self, path: str, sha: str) -> str:
+        """One file at a commit, as text."""
+        encoded = quote(path, safe="/")
+        if self.location.provider == "azure":
+            return await self.azure_content(path, sha)
+        if self.location.provider == "gitlab":
+            return await self.get(f"/repository/files/{quote(path, safe='')}/raw", {"ref": sha}, raw=True)
+        if self.location.provider == "bitbucket":
+            return await self.get(f"/src/{sha}/{encoded}", raw=True)
+        if "Authorization" not in self.http.headers:
+            return await self.get(f"{RAW_GITHUB}/{self.location.repository}/{sha}/{encoded}", raw=True)
+        item = await self.get(f"/contents/{encoded}", {"ref": sha})
+        if not isinstance(item, dict) or item.get("encoding") != "base64":
+            raise ProviderError("The file is too large or is not text.")
+        return base64.b64decode(item["content"]).decode("utf-8", errors="replace")
 
     def review(self, **kwargs) -> Review:
         return Review(
@@ -544,6 +604,7 @@ class ProviderClient:
                 else await self.azure_content(file.previous_path or file.path, base_sha)
             )
             after = "" if file.status == "deleted" else await self.azure_content(file.path, head_sha)
+            self.sources[file.path] = after
             lines = difflib.unified_diff(
                 before.splitlines(keepends=True),
                 after.splitlines(keepends=True),

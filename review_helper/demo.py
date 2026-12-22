@@ -1,6 +1,7 @@
 """A fictional, hand-authored PR illustrating one feature across application layers."""
 
 from .analysis import module_for
+from .graph import find_links
 from .models import Comment, FileChange, HunkRef, LinkedIssue, Relationship, Review, Section
 
 
@@ -160,7 +161,7 @@ def demo_review() -> Review:
         (11, 6, "tests"),
         (12, 2, "registers"),
     ]
-    return Review(
+    review = Review(
         id="demo",
         provider="demo",
         url="",
@@ -280,3 +281,5 @@ def demo_review() -> Review:
             )
         ],
     )
+    review.links = find_links(review)
+    return review

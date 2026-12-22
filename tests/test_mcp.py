@@ -6,6 +6,7 @@ import pytest
 from review_helper.demo import demo_review
 from review_helper.mcp_server import (
     APP_URI,
+    get_change_graph,
     get_workspace,
     guide,
     manifest,
@@ -52,7 +53,13 @@ async def test_mcp_import_and_plan(monkeypatch):
     with pytest.raises(ValueError, match="Snapshot"):
         propose_review_plan("demo", "wrong", plan)
     assert propose_review_plan("demo", review.head_sha, plan).structuredContent["grouping"] == "model"
-    assert review_progress("demo", ["collections"]) == {"sections": ["collections"]}
+    assert review_progress("demo", ["api/app.py"]) == {"files": ["api/app.py"]}
+
+
+def test_change_graph_tool_is_small_and_has_no_patches():
+    graph = get_change_graph("demo")
+    assert graph["edges"] and "patch" not in json.dumps(graph)
+    assert len(json.dumps(graph)) < 12_000
 
 
 def test_real_streamable_http_protocol(client):

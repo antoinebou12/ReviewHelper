@@ -53,6 +53,8 @@ export interface Review {
   comments: Comment[];
   sections: Section[];
   relationships: Relationship[];
+  /** Imports and test links found in the code. */
+  links?: Relationship[];
   warnings: string[];
   grouping: string;
   issues: LinkedIssue[];

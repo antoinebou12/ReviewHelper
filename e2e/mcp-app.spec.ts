@@ -44,7 +44,7 @@ async function mountHost(
         if (message.params.name === 'get_workspace') {
           send({id:message.id,result:{content:[{type:'text',text:'Workspace'}],structuredContent:{id:'demo'},_meta:{review}}});
         } else {
-          send({id:message.id,result:{content:[{type:'text',text:'Saved'}],structuredContent:{sections:message.params.arguments.sections || []}}});
+          send({id:message.id,result:{content:[{type:'text',text:'Saved'}],structuredContent:{files:message.params.arguments.files || []}}});
         }
       } else if (message.id !== undefined) send({id:message.id,result:{}});
     });
@@ -70,18 +70,17 @@ test("embedded app initializes through MCP Apps and uses host tools without REST
   await expect(
     frame.getByRole("heading", { name: "Give saved articles a home" }),
   ).toBeVisible();
-  await frame
-    .getByRole("button", { name: "Mark reviewed", exact: true })
-    .click();
+  await frame.getByRole("button", { name: /^api\/app.py/ }).click();
+  await frame.getByRole("button", { name: /Mark reviewed/ }).click();
   await expect(
-    frame.getByRole("button", { name: "Reviewed", exact: true }),
+    frame.getByRole("button", { name: "api/app.py, Modified, reviewed" }),
   ).toBeVisible();
   expect(rest).toEqual([]);
   expect(
     (await hostCalls(page)).some(
       (c) =>
         c.name === "review_progress" &&
-        c.arguments.sections?.includes("collections"),
+        c.arguments.files?.includes("api/app.py"),
     ),
   ).toBe(true);
 });
@@ -95,7 +94,7 @@ test("compact tool result loads the snapshot through the app-only get_workspace 
     frame.getByRole("heading", { name: "Give saved articles a home" }),
   ).toBeVisible();
   await expect(
-    frame.getByRole("group", { name: "Project change map" }),
+    frame.getByRole("group", { name: "Change graph" }),
   ).toBeVisible();
   expect(rest).toEqual([]);
   const calls = await hostCalls(page);
@@ -112,23 +111,25 @@ test("inside a chat the app is a compact card that can expand and ask the model"
   await expect(
     frame.getByRole("heading", { name: "Give saved articles a home" }),
   ).toBeVisible();
-  // No web-app chrome and no side inspector inline; the map comes first.
-  await expect(frame.getByRole("button", { name: "Open a PR" })).toHaveCount(0);
+  // No web-app chrome and no feature list inline: the graph comes first.
   await expect(
-    frame.getByRole("complementary", { name: "Section details" }),
+    frame.getByRole("textbox", { name: "Pull request link" }),
   ).toHaveCount(0);
   await expect(
-    frame.getByRole("group", { name: "Project change map" }),
+    frame.getByRole("complementary", { name: "Features" }),
+  ).toHaveCount(0);
+  await expect(
+    frame.getByRole("group", { name: "Change graph" }),
   ).toBeVisible();
   await frame.getByRole("button", { name: "Ask to review" }).click();
   await frame.getByRole("button", { name: "Expand to fullscreen" }).click();
   await expect(
-    frame.getByRole("complementary", { name: "Section details" }),
+    frame.getByRole("complementary", { name: "Features" }),
   ).toBeVisible();
   await frame.getByRole("button", { name: "Back to chat" }).click();
   const calls = await hostCalls(page);
   expect(calls.find((c) => c.name === "message")?.text).toContain(
-    "read_section",
+    "get_change_graph",
   );
   expect(
     calls.filter((c) => c.name === "display-mode").map((c) => c.mode),
@@ -148,7 +149,7 @@ test("host preview runs the real MCP server end to end", async ({ page }) => {
   await page.getByRole("button", { name: "Dark host" }).click();
   await page.getByRole("button", { name: "Fullscreen" }).click();
   await expect(
-    frame.getByRole("complementary", { name: "Section details" }),
+    frame.getByRole("complementary", { name: "Features" }),
   ).toBeVisible();
   await page.screenshot({ path: "docs/screenshots/mcp-fullscreen-dark.png" });
 });

@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .demo import demo_review
+from .graph import find_links
 from .models import Review
 
 
@@ -39,20 +40,28 @@ def get(review_id: str) -> Review:
     with connect() as db:
         row = db.execute("SELECT body FROM reviews WHERE id = ?", (review_id,)).fetchone()
     if row:
-        return Review.model_validate_json(row[0])
+        review = Review.model_validate_json(row[0])
+        # Reviews saved before links existed still get the ones visible in their patches.
+        review.links = review.links or find_links(review)
+        return review
     if review_id == "demo":
         return demo_review()
     raise KeyError(review_id)
 
 
-def progress(review_id: str, sections: list[str] | None = None) -> list[str]:
+def progress(review_id: str, files: list[str] | None = None) -> list[str]:
+    """Read or replace the reviewed files of one snapshot. A new head commit starts fresh."""
     review = get(review_id)
     key = f"{review_id}:{review.head_sha}"
-    valid = {section.id for section in review.sections}
+    valid = {file.path for file in review.files}
     with connect() as db:
-        if sections is not None:
-            if not set(sections) <= valid:
-                raise ValueError("Unknown section in review progress.")
-            db.execute("INSERT OR REPLACE INTO progress VALUES (?, ?)", (key, json.dumps(sections)))
+        if files is not None:
+            if not set(files) <= valid:
+                raise ValueError("Unknown file in review progress.")
+            db.execute("INSERT OR REPLACE INTO progress VALUES (?, ?)", (key, json.dumps(files)))
         row = db.execute("SELECT body FROM progress WHERE id = ?", (key,)).fetchone()
-    return [section for section in json.loads(row[0]) if section in valid] if row else []
+    saved = json.loads(row[0]) if row else []
+    # Version 0.1 stored section IDs. Read those as every file in the section.
+    sections = {s.id: s.files for s in review.sections if s.id not in valid}
+    paths = [path for item in saved for path in sections.get(item, [item])]
+    return [path for path in dict.fromkeys(paths) if path in valid]

@@ -12,6 +12,7 @@ from . import store
 from .analysis import apply_plan, section_detail
 from .demo import demo_review
 from .entra import LoginError, entra, logins
+from .graph import change_graph
 from .mcp_server import mcp
 from .models import ImportRequest, PlanRequest, Review, ReviewProgress
 from .providers import TOKEN_ENV, ProviderClient, ProviderError, parse_url
@@ -124,28 +125,32 @@ def get_section(review_id: str, section_id: str) -> dict:
     return section_detail(store.get(review_id), section_id)
 
 
+@app.get("/api/reviews/{review_id}/graph", tags=["Reviews"])
+def get_graph(review_id: str) -> dict:
+    """Changed files, the unchanged files they use, and every link between them. No patches."""
+    return change_graph(store.get(review_id))
+
+
 @app.put("/api/reviews/{review_id}/plan", response_model=Review, tags=["Reviews"])
 def update_plan(review_id: str, body: PlanRequest) -> Review:
     review = store.get(review_id)
     if body.expected_head != review.head_sha:
         raise HTTPException(409, "Snapshot head changed. Reload before editing the plan.")
     try:
-        result = store.save(apply_plan(review, body))
-        store.progress(review_id, [])
-        return result
+        return store.save(apply_plan(review, body))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/api/reviews/{review_id}/progress", response_model=ReviewProgress, tags=["Reviews"])
 def get_progress(review_id: str) -> ReviewProgress:
-    return ReviewProgress(sections=store.progress(review_id))
+    return ReviewProgress(files=store.progress(review_id))
 
 
 @app.put("/api/reviews/{review_id}/progress", response_model=ReviewProgress, tags=["Reviews"])
 def put_progress(review_id: str, body: ReviewProgress) -> ReviewProgress:
     try:
-        return ReviewProgress(sections=store.progress(review_id, body.sections))
+        return ReviewProgress(files=store.progress(review_id, body.files))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

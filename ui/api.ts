@@ -86,6 +86,10 @@ export async function loadReview(
       });
 }
 
+/** The review named in the address bar, or the example when there is none. */
+export const savedReview = (id: string): Promise<Review> =>
+  id ? api(`/api/reviews/${encodeURIComponent(id)}`) : loadReview();
+
 async function workspace(review_id: string): Promise<Review> {
   const result = await bridge!.callServerTool({
     name: "get_workspace",
@@ -130,22 +134,22 @@ export async function providerConnection(
 }
 export async function progress(
   id: string,
-  sections?: string[],
+  files?: string[],
 ): Promise<string[]> {
   if (embedded && bridge) {
     const result = await bridge.callServerTool({
       name: "review_progress",
-      arguments: { review_id: id, ...(sections ? { sections } : {}) },
+      arguments: { review_id: id, ...(files ? { files } : {}) },
     });
     if (result.isError) throw new Error("Could not save review progress.");
-    const data = result.structuredContent as { sections: string[] } | undefined;
-    return data?.sections ?? [];
+    const data = result.structuredContent as { files: string[] } | undefined;
+    return data?.files ?? [];
   }
-  const result = await api<{ sections: string[] }>(
+  const result = await api<{ files: string[] }>(
     `/api/reviews/${encodeURIComponent(id)}/progress`,
-    sections ? { method: "PUT", body: JSON.stringify({ sections }) } : {},
+    files ? { method: "PUT", body: JSON.stringify({ files }) } : {},
   );
-  return result.sections;
+  return result.files;
 }
 /** How the chat host shows the app: inline in the conversation, or fullscreen. */
 export type HostView = {
@@ -190,13 +194,17 @@ export async function askInChat(text: string) {
   if (!bridge) throw new Error("Not running inside a chat host.");
   await bridge.sendMessage({ role: "user", content: [{ type: "text", text }] });
 }
-export async function tellHost(review: Review, sectionId: string) {
+export async function tellHost(
+  review: Review,
+  sectionId: string,
+  path: string,
+) {
   if (bridge)
     await bridge.updateModelContext({
       content: [
         {
           type: "text",
-          text: `The user is reviewing section ${sectionId} in review ${review.id} at head ${review.head_sha}. Use read_section for evidence.`,
+          text: `The user is looking at ${path} in section ${sectionId} of review ${review.id} at head ${review.head_sha}. Use read_section for evidence.`,
         },
       ],
     });

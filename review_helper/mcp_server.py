@@ -13,6 +13,7 @@ from pydantic import Field
 from . import store
 from .analysis import apply_plan, compact_review, section_detail
 from .entra import logins
+from .graph import change_graph
 from .hunks import split_patch
 from .models import ReviewPlan
 from .providers import ProviderClient, parse_url
@@ -72,6 +73,14 @@ def read_section(
     return section_detail(store.get(review_id), section_id)
 
 
+@mcp.tool(title="Read change graph", annotations=READ)
+def get_change_graph(
+    review_id: Annotated[str, Field(description="Review snapshot ID returned by open_review.")],
+) -> dict:
+    """Read every changed file and the links between them, without patches, to plan a review order."""
+    return change_graph(store.get(review_id))
+
+
 @mcp.tool(title="Update feature review plan", meta=VIEW_META, annotations=LOCAL_WRITE)
 def propose_review_plan(
     review_id: Annotated[str, Field(description="Review snapshot ID.")],
@@ -84,9 +93,7 @@ def propose_review_plan(
     review = store.get(review_id)
     if review.head_sha != expected_head:
         raise ValueError("Snapshot head changed. Read the current review before proposing a plan.")
-    result = store.save(apply_plan(review, plan))
-    store.progress(review_id, [])
-    return app_result(result)
+    return app_result(store.save(apply_plan(review, plan)))
 
 
 @mcp.tool(title="Load visual workspace", meta={"ui": {"visibility": ["app"]}}, annotations=READ)
@@ -100,12 +107,12 @@ def get_workspace(
 @mcp.tool(title="Save local review progress", meta={"ui": {"visibility": ["app"]}}, annotations=LOCAL_WRITE)
 def review_progress(
     review_id: Annotated[str, Field(description="Review snapshot ID.")],
-    sections: Annotated[
-        list[str] | None, Field(description="Reviewed section IDs; omit to read progress.", max_length=40)
+    files: Annotated[
+        list[str] | None, Field(description="Reviewed file paths; omit to read progress.", max_length=5000)
     ] = None,
 ) -> dict:
-    """Read or save locally reviewed sections; never submits a provider review."""
-    return {"sections": store.progress(review_id, sections)}
+    """Read or save locally reviewed files; never submits a provider review."""
+    return {"files": store.progress(review_id, files)}
 
 
 @mcp.tool(title="Provider sign-in", meta={"ui": {"visibility": ["app"]}}, annotations=LOGIN)
@@ -148,8 +155,8 @@ def app_domain() -> str | None:
 @mcp.resource(
     APP_URI,
     title="Review Helper workspace",
-    description="Interactive project diagrams, feature sections, original diffs, comments, "
-    "and linked Jira issues.",
+    description="Interactive graph of the change, with feature sections, original diffs, comments "
+    "and review progress.",
     mime_type="text/html;profile=mcp-app",
     meta={
         "ui": {
@@ -167,7 +174,9 @@ def workspace_html() -> str:
 
 GUIDE = """Review Helper workflow
 1. open_review(url) returns a compact index and an interactive map. Use 'demo' for an example.
-2. read_section(id, section_id) fetches only that feature's diffs and comments.
+2. get_change_graph(id) returns every changed file, what it uses, what uses it, and unlinked files.
+   Start with files that many others use. read_section(id, section_id) then fetches one feature's
+   diffs and comments.
 3. Group changes by behavior: a page, its endpoint, persistence and tests may form one section.
    Keep sections small (about ten files or fewer) and order them so foundations come first.
 4. Before proposing, check each section: can its changes be described by one intent? If not,

@@ -94,6 +94,8 @@ class Review(StrictModel):
     comments: list[Comment] = Field(default_factory=list)
     sections: list[Section] = Field(default_factory=list)
     relationships: list[Relationship] = Field(default_factory=list)
+    # Imports and test links found in the code. Kept apart so a new plan never erases them.
+    links: list[Relationship] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     grouping: Literal["curated", "heuristic", "model"] = "heuristic"
     issues: list[LinkedIssue] = Field(default_factory=list)
@@ -109,9 +111,9 @@ class PlanRequest(ReviewPlan):
 
 
 class ReviewProgress(StrictModel):
-    sections: list[str] = Field(default_factory=list, max_length=40)
+    files: list[str] = Field(default_factory=list, max_length=5000)
 
-    @field_validator("sections")
+    @field_validator("files")
     @classmethod
     def unique(cls, value: list[str]) -> list[str]:
         return list(dict.fromkeys(value))

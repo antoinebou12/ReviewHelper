@@ -121,7 +121,8 @@ async def test_github_load_handles_deletions_binary_renames_comments_and_limits(
     assert review.files[2].patch_note
     assert len(review.comments) == 2
     assert review.comments[0].line == 2
-    assert len(review.warnings) == 2
+    # The truncated tree, the short file list, and the file whose text the mock does not serve.
+    assert len(review.warnings) == 3
     assert review.grouping == "heuristic"
 
 

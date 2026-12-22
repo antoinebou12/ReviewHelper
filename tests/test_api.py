@@ -51,16 +51,30 @@ def test_import_validation_and_no_token_persistence(client, monkeypatch):
 
 def test_progress_is_validated_and_persistent(client):
     endpoint = "/api/reviews/demo/progress"
-    assert client.get(endpoint).json() == {"sections": []}
-    assert client.put(endpoint, json={"sections": ["collections", "collections"]}).json() == {
-        "sections": ["collections"]
+    assert client.get(endpoint).json() == {"files": []}
+    assert client.put(endpoint, json={"files": ["api/app.py", "api/app.py"]}).json() == {
+        "files": ["api/app.py"]
     }
-    assert client.get(endpoint).json()["sections"] == ["collections"]
-    assert client.put(endpoint, json={"sections": ["fake"]}).status_code == 422
-    assert ReviewProgress(sections=["a", "a"]).sections == ["a"]
+    assert client.get(endpoint).json()["files"] == ["api/app.py"]
+    assert client.put(endpoint, json={"files": ["fake"]}).status_code == 422
+    assert ReviewProgress(files=["a", "a"]).files == ["a"]
 
 
-def test_plan_update_rejects_stale_and_incomplete_and_resets_progress(client):
+def test_progress_saved_by_section_counts_as_its_files():
+    review = demo_review()
+    with store.connect() as db:
+        saved = '["collections", "gone"]'
+        db.execute("INSERT INTO progress VALUES (?, ?)", (f"demo:{review.head_sha}", saved))
+    section = next(s for s in review.sections if s.id == "collections")
+    assert store.progress("demo") == section.files
+
+
+def test_reviews_saved_without_links_get_them_on_read():
+    store.save(demo_review().model_copy(update={"id": "old", "links": []}))
+    assert store.get("old").links
+
+
+def test_plan_update_rejects_stale_and_incomplete_and_keeps_progress(client):
     review = demo_review()
     body = {
         "expected_head": "stale",
@@ -69,9 +83,10 @@ def test_plan_update_rejects_stale_and_incomplete_and_resets_progress(client):
     }
     assert client.put("/api/reviews/demo/plan", json=body).status_code == 409
     body["expected_head"] = review.head_sha
-    assert client.put("/api/reviews/demo/progress", json={"sections": ["collections"]}).status_code == 200
+    assert client.put("/api/reviews/demo/progress", json={"files": ["api/app.py"]}).status_code == 200
     assert client.put("/api/reviews/demo/plan", json=body).json()["grouping"] == "model"
-    assert client.get("/api/reviews/demo/progress").json()["sections"] == []
+    # Files stay reviewed when an agent regroups them.
+    assert client.get("/api/reviews/demo/progress").json()["files"] == ["api/app.py"]
     body["sections"].pop()
     assert client.put("/api/reviews/demo/plan", json=body).status_code == 422
 
@@ -79,7 +94,7 @@ def test_plan_update_rejects_stale_and_incomplete_and_resets_progress(client):
 def test_progress_is_bound_to_snapshot_head():
     review = demo_review().model_copy(update={"id": "new"})
     store.save(review)
-    store.progress("new", ["collections"])
+    store.progress("new", ["api/app.py"])
     review.head_sha = "changed"
     store.save(review)
     assert store.progress("new") == []
