@@ -34,7 +34,10 @@ jobs:
       - name: MCP metadata lint
         run: uv run review-helper-lint --json docs/mcp-lint.json
       - name: Dependency audit
-        run: uv run pip-audit --strict --skip-editable
+        # Audit the locked packages: --strict rejects this project's own editable install.
+        run: |
+          uv export --quiet --frozen --all-extras --no-emit-project -o requirements-audit.txt
+          uv run pip-audit --strict --disable-pip --require-hashes -r requirements-audit.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
