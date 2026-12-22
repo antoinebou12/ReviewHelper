@@ -75,6 +75,9 @@ COMMON = frozenset(
 )
 
 
+Pair = tuple[str, str]
+
+
 def compound(name: str) -> bool:
     """Names made of several words, such as saveBookmark, order_id or QueryStore."""
     core = name.strip("_$")
@@ -160,24 +163,20 @@ class PathIndex:
         return (found & self.changed) - {source}
 
 
-def find_mentions(texts: dict[str, str], paths: set[str]) -> list[tuple[str, str, str, str]]:
-    """(source, target, label, evidence) for every mention between the given files."""
-    texts = {path: text[:MAX_TEXT] for path, text in texts.items() if text.strip()}
-    index = PathIndex(list(texts), paths)
+def shared_names(texts: dict[str, str]) -> dict[Pair, list[str]]:
+    """Names that one file defines and another uses."""
     # Split on hyphens as well, so both "order-id" and the "Invoice" in "Invoice-list" are found.
     words = {
         path: {w for word in WORD.findall(text) for w in (word, *word.split("-"))}
         for path, text in texts.items()
     }
-    called = {path: calls(text) for path, text in texts.items()}
-
     owners: dict[str, list[str]] = defaultdict(list)
     for path, text in texts.items():
         for name in definitions(path, text):
             owners[name].append(path)
     # A name used nearly everywhere says little about any one pair of files.
     limit = max(6, len(texts) // 4)
-    names: dict[tuple[str, str], list[str]] = defaultdict(list)
+    names: dict[Pair, list[str]] = defaultdict(list)
     for name, defined_in in owners.items():
         if len(defined_in) != 1:
             continue
@@ -186,17 +185,48 @@ def find_mentions(texts: dict[str, str], paths: set[str]) -> list[tuple[str, str
         if len(users) <= limit:
             for user in users:
                 names[(user, target)].append(name)
+    return names
 
-    routes: dict[tuple[str, str], str] = {}
+
+def shared_routes(texts: dict[str, str]) -> dict[Pair, str]:
+    """Routes that one file serves and another calls."""
+    called = {path: calls(text) for path, text in texts.items()}
+    routes: dict[Pair, str] = {}
     for target, text in texts.items():
         for served in serves(text):
             for source, used in called.items():
                 # A server route is often mounted under a prefix, so compare the endings.
                 if source != target and any(path[-len(served) :] == served for path in used):
                     routes[(source, target)] = "/" + "/".join(served)
+    return routes
 
+
+def strongest(found: dict[Pair, tuple[int, str, str]]) -> list[Pair]:
+    """One direction per pair of files, and only the best few links of each file."""
+
+    def rank(source: str, target: str) -> tuple[int, bool]:
+        # When two files mention each other, the direction with more evidence wins, then the name.
+        return found[(source, target)][0], source < target
+
+    by_source: dict[str, list[Pair]] = defaultdict(list)
+    for source, target in sorted(found):
+        if (target, source) not in found or rank(source, target) > rank(target, source):
+            by_source[source].append((source, target))
+    return [
+        pair
+        for pairs in by_source.values()
+        for pair in sorted(pairs, key=lambda pair: -found[pair][0])[:MAX_LINKS]
+    ]
+
+
+def find_mentions(texts: dict[str, str], paths: set[str]) -> list[tuple[str, str, str, str]]:
+    """(source, target, label, evidence) for every mention between the given files."""
+    texts = {path: text[:MAX_TEXT] for path, text in texts.items() if text.strip()}
+    index = PathIndex(list(texts), paths)
+    names, routes = shared_names(texts), shared_routes(texts)
     mentioned = {(source, target) for source, text in texts.items() for target in index.find(source, text)}
-    found: dict[tuple[str, str], tuple[int, str, str]] = {}
+
+    found: dict[Pair, tuple[int, str, str]] = {}
     for pair in {*names, *routes, *mentioned}:
         if TEST.search(pair[1]) and not TEST.search(pair[0]) and pair not in mentioned:
             continue  # Tests use the code, never the other way round.
@@ -210,18 +240,4 @@ def find_mentions(texts: dict[str, str], paths: set[str]) -> list[tuple[str, str
         else:
             label, evidence = "refers to", "Mentions the path or name of the linked file."
         found[pair] = (score, label[:100], evidence[:500])
-
-    by_source: dict[str, list[tuple[str, str]]] = defaultdict(list)
-    for source, target in sorted(found):
-        # When two files mention each other, keep the direction with more evidence.
-        if found[(source, target)][0] >= found.get((target, source), (0,))[0] and not (
-            (target, source) in found
-            and found[(target, source)][0] == found[(source, target)][0]
-            and source > target
-        ):
-            by_source[source].append((source, target))
-    return [
-        (*pair, *found[pair][1:])
-        for pairs in by_source.values()
-        for pair in sorted(pairs, key=lambda pair: -found[pair][0])[:MAX_LINKS]
-    ]
+    return [(*pair, *found[pair][1:]) for pair in strongest(found)]

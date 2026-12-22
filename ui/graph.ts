@@ -2,7 +2,7 @@
 import { Graph, layout as dagreLayout } from "@dagrejs/dagre";
 import type { FileChange, Relationship, Review, Section } from "./types";
 
-export const NODE = { width: 216, height: 62 };
+export const NODE = { width: 204, height: 62 };
 
 /** Every link in the review. A described relationship replaces the plain import it explains. */
 export function edgesOf(review: Review): Relationship[] {
@@ -31,7 +31,10 @@ const AREAS: [RegExp, string][] = [
   ],
   [/(^|\/)(services?|domain|usecases?|core|lib)(\/|$)/i, "Services"],
   [/(^|\/)(hooks?|stores?|state|composables)(\/|$)/i, "Client state"],
-  [/(^|\/)(api|routes?|controllers?|handlers?|endpoints?|server)(\/|$)/i, "API"],
+  [
+    /(^|\/)(api|routes?|controllers?|handlers?|endpoints?|server)(\/|$)/i,
+    "API",
+  ],
   [
     /(^|\/)(pages?|views?|screens?|components?|ui|web|frontend|client|app)(\/|$)|\.(tsx|jsx|vue|svelte|html|css)$/i,
     "Interface",
@@ -58,9 +61,7 @@ export function inReadingOrder(paths: string[]): string[] {
 
 /** The whole review as one path: feature by feature, each file once. */
 export function reviewOrder(review: Review): string[] {
-  return [
-    ...new Set(review.sections.flatMap((s) => inReadingOrder(s.files))),
-  ];
+  return [...new Set(review.sections.flatMap((s) => inReadingOrder(s.files)))];
 }
 
 /** Sections that review part (or all) of a file. */
@@ -176,11 +177,27 @@ export function labelOf(review: Review, path: string): string {
 export const folderOf = (path: string) =>
   path.split("/").slice(0, -1).join("/");
 
+export type Size = { width: number; height: number };
+/** How large the cards get when a drawing is fitted into the canvas. */
+const scale = (drawing: Size, canvas: Size) =>
+  Math.min(1.1, canvas.width / drawing.width, canvas.height / drawing.height);
+
 /**
- * Left to right: a file sits to the left of what it uses, so foundations collect on the right.
- * Files without links go in a tidy grid below, instead of stretching the graph.
+ * A file sits before what it uses, so foundations collect at the end.
+ * The graph runs down or to the right, whichever leaves larger cards in this canvas.
  */
-export function layout(paths: string[], edges: Relationship[]) {
+export function layout(paths: string[], edges: Relationship[], canvas: Size) {
+  const down = arrange(paths, edges, "TB");
+  const right = arrange(paths, edges, "LR");
+  return scale(down, canvas) > scale(right, canvas) ? down : right;
+}
+
+function arrange(
+  paths: string[],
+  edges: Relationship[],
+  direction: "TB" | "LR",
+) {
+  const down = direction === "TB";
   const shown = new Set(paths);
   const visible = edges.filter(
     (e) => shown.has(e.source) && shown.has(e.target),
@@ -191,7 +208,11 @@ export function layout(paths: string[], edges: Relationship[]) {
   let width = 0;
   if (linked.size) {
     const graph = new Graph();
-    graph.setGraph({ rankdir: "LR", nodesep: 22, ranksep: 90 });
+    graph.setGraph({
+      rankdir: direction,
+      nodesep: 22,
+      ranksep: down ? 58 : 90,
+    });
     graph.setDefaultEdgeLabel(() => ({}));
     for (const path of paths)
       if (linked.has(path)) graph.setNode(path, { ...NODE });
@@ -202,10 +223,11 @@ export function layout(paths: string[], edges: Relationship[]) {
       const x = node.x - NODE.width / 2;
       const y = node.y - NODE.height / 2;
       positions.set(path, { x, y });
-      bottom = Math.max(bottom, y + NODE.height + 64);
+      bottom = Math.max(bottom, y + NODE.height);
       width = Math.max(width, x + NODE.width);
     }
   }
+  // Files without links go in a tidy grid below, instead of stretching the graph.
   const loose = paths.filter((p) => !linked.has(p));
   const step = { x: NODE.width + 24, y: NODE.height + 18 };
   const columns = Math.max(
@@ -213,11 +235,13 @@ export function layout(paths: string[], edges: Relationship[]) {
     Math.round(width / step.x),
     Math.ceil(Math.sqrt(loose.length / 2)),
   );
-  loose.forEach((path, i) =>
-    positions.set(path, {
-      x: (i % columns) * step.x,
-      y: bottom + Math.floor(i / columns) * step.y,
-    }),
-  );
-  return { positions, edges: visible, looseTop: loose.length ? bottom : null };
+  const top = bottom && bottom + 48;
+  loose.forEach((path, i) => {
+    const x = (i % columns) * step.x;
+    const y = top + Math.floor(i / columns) * step.y;
+    positions.set(path, { x, y });
+    bottom = Math.max(bottom, y + NODE.height);
+    width = Math.max(width, x + NODE.width);
+  });
+  return { positions, edges: visible, down, width, height: bottom };
 }

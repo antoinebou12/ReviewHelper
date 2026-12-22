@@ -11,13 +11,14 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
+  useStore,
   type Edge,
   type Node,
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { Check } from "lucide-react";
-import { folderOf, layout, nameOf, NODE } from "./graph";
+import { folderOf, layout, nameOf, NODE, type Size } from "./graph";
 import {
   statusLabel,
   statusSymbol,
@@ -35,7 +36,8 @@ type Card = Node<{
   onSelect: (path: string) => void;
 }>;
 
-const FileCard = memo(({ data }: NodeProps<Card>) => {
+const FileCard = memo((props: NodeProps<Card>) => {
+  const { data, sourcePosition, targetPosition } = props;
   const { path, file, reviewed, selected, faded, onSelect } = data;
   const status = file?.status ?? "unchanged";
   const total = file ? file.additions + file.deletions : 0;
@@ -59,7 +61,11 @@ const FileCard = memo(({ data }: NodeProps<Card>) => {
   const className = `file-card ${status} ${reviewed ? "reviewed" : ""} ${selected ? "selected" : ""} ${faded ? "faded" : ""}`;
   return (
     <>
-      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <Handle
+        type="target"
+        position={targetPosition ?? Position.Left}
+        isConnectable={false}
+      />
       {file ? (
         <button
           className={className}
@@ -75,7 +81,11 @@ const FileCard = memo(({ data }: NodeProps<Card>) => {
           {body}
         </div>
       )}
-      <Handle type="source" position={Position.Right} isConnectable={false} />
+      <Handle
+        type="source"
+        position={sourcePosition ?? Position.Right}
+        isConnectable={false}
+      />
     </>
   );
 });
@@ -95,6 +105,11 @@ function Canvas({ review, edges, focus, selected, reviewed, onSelect }: Props) {
   const flow = useReactFlow();
   const [hovered, setHovered] = useState<string | null>(null);
   const [context, setContext] = useState(false);
+  const width = useStore((s) => s.width);
+  const height = useStore((s) => s.height);
+  // The first canvas size picks the direction. Opening a file must not rearrange the graph.
+  const [canvas, setCanvas] = useState<Size | null>(null);
+  if (!canvas && width && height) setCanvas({ width, height });
   const files = useMemo(
     () => new Map(review.files.map((f) => [f.path, f])),
     [review],
@@ -108,8 +123,13 @@ function Canvas({ review, edges, focus, selected, reviewed, onSelect }: Props) {
     [edges, files],
   );
   const placed = useMemo(
-    () => layout([...files.keys(), ...(context ? unchanged : [])], edges),
-    [files, unchanged, edges, context],
+    () =>
+      layout(
+        [...files.keys(), ...(context ? unchanged : [])],
+        edges,
+        canvas ?? { width: 1200, height: 800 },
+      ),
+    [files, unchanged, edges, context, canvas],
   );
 
   // What stands out: the hovered file's links, else the selected file's, else the feature.
@@ -132,6 +152,8 @@ function Canvas({ review, edges, focus, selected, reviewed, onSelect }: Props) {
         ...NODE,
         id: path,
         type: "file",
+        sourcePosition: placed.down ? Position.Bottom : Position.Right,
+        targetPosition: placed.down ? Position.Top : Position.Left,
         // Keep a card where the reader dragged it, unless the layout itself changed.
         position:
           moved.get(path)?.dragging === false
@@ -182,12 +204,13 @@ function Canvas({ review, edges, focus, selected, reviewed, onSelect }: Props) {
           .concat(selected)
       : focus;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Wait for the side panel to open, so the canvas has its final size.
+    // The canvas also changes size when a file opens or a chat expands the app.
     const timer = setTimeout(
       () =>
         flow.fitView({
           nodes: target?.map((id) => ({ id })),
-          padding: 0.16,
+          // Leave room for the checkbox above and the zoom buttons on the left.
+          padding: { top: "56px", left: "60px", right: "24px", bottom: "24px" },
           maxZoom: 1.1,
           minZoom: selected ? 0.55 : 0.1,
           duration: calm ? 0 : 450,
@@ -195,7 +218,7 @@ function Canvas({ review, edges, focus, selected, reviewed, onSelect }: Props) {
       60,
     );
     return () => clearTimeout(timer);
-  }, [selected, focus, context, review.id, flow]);
+  }, [selected, focus, placed, width, height, flow]);
 
   return (
     <ReactFlow
@@ -213,8 +236,6 @@ function Canvas({ review, edges, focus, selected, reviewed, onSelect }: Props) {
       minZoom={0.1}
       maxZoom={2}
       onlyRenderVisibleElements={nodes.length > 150}
-      aria-label="Change graph"
-      role="group"
     >
       <Background gap={22} size={1.2} />
       <Controls showInteractive={false} position="bottom-left" />

@@ -6,6 +6,22 @@ All notable changes to Review Helper are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Change graph: every changed file and the links between them, in one interactive view.
+- Links between files in any language, from imports, paths, routes and distinctive names.
+- Overview with charts for progress, size, areas and files worth a closer look.
+- `get_change_graph` MCP tool, `GET /api/reviews/{id}/graph`, and WebMCP tools in the page.
+
+### Changed
+
+- Progress is saved per file instead of per section. Older progress still loads.
+- The graph runs down or to the right, whichever leaves larger cards.
+
+### Removed
+
+- The separate topology, C4, use case, sequence, class, data model and test diagrams.
+
 ## [0.1.0] - 2026-11-10
 
 First public prototype.

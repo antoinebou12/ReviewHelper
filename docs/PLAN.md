@@ -20,7 +20,7 @@ Use system typography, restrained borders, an 8 px spacing rhythm, and visible f
 
 Run the server and open `http://127.0.0.1:8000/mcp-preview`. The page stands in for a chat host: it calls `open_review` on the real `/mcp/` endpoint, embeds the app, and forwards the app's tool calls, chat messages and fullscreen requests. Inline, the app is a compact card that starts with the map; fullscreen restores the section list and inspector. Screenshots: `docs/screenshots/mcp-inline.png`, `docs/screenshots/mcp-fullscreen-dark.png`.
 
-Diagram types appear only when they have content for the selected section: topology, C4 (two or more modules), use case (two or more sections), sequence, class, data model (SQL/ORM changes) and tests (changed tests matched to changed code). A one-section PR hides the section list, and search appears from four sections.
+One change graph replaced the separate diagram types: it shows every changed file and its links, and a chosen feature or file dims the rest. The design notes above describe the first prototype.
 
 ## Following the prototype
 

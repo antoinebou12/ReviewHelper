@@ -72,6 +72,9 @@ test("embedded app initializes through MCP Apps and uses host tools without REST
   ).toBeVisible();
   await frame.getByRole("button", { name: /^api\/app.py/ }).click();
   await frame.getByRole("button", { name: /Mark reviewed/ }).click();
+  // The next file opens over the graph; closing it shows the progress.
+  await expect(frame.getByText("4 of 13")).toBeVisible();
+  await frame.getByRole("button", { name: "Close file" }).click();
   await expect(
     frame.getByRole("button", { name: "api/app.py, Modified, reviewed" }),
   ).toBeVisible();
@@ -127,6 +130,9 @@ test("inside a chat the app is a compact card that can expand and ask the model"
     frame.getByRole("complementary", { name: "Features" }),
   ).toBeVisible();
   await frame.getByRole("button", { name: "Back to chat" }).click();
+  await expect(
+    frame.getByRole("button", { name: "Expand to fullscreen" }),
+  ).toBeVisible();
   const calls = await hostCalls(page);
   expect(calls.find((c) => c.name === "message")?.text).toContain(
     "get_change_graph",
@@ -143,13 +149,30 @@ test("host preview runs the real MCP server end to end", async ({ page }) => {
   await expect(
     frame.getByRole("heading", { name: "Give saved articles a home" }),
   ).toBeVisible();
-  await expect(page.locator("#reply")).toContainText("4 feature sections");
+  await expect(page.locator("#reply")).toContainText(
+    "4 features across 13 changed files",
+  );
   await expect(page.locator("#log")).toContainText("app called get_workspace");
+  // The whole graph fits in the card, and the controls cover none of it.
+  await expect(async () => {
+    const box = (await frame.locator(".canvas").boundingBox())!;
+    const zoom = (await frame.locator(".react-flow__controls").boundingBox())!;
+    const toggle = (await frame.locator(".context-toggle").boundingBox())!;
+    for (const node of await frame.locator(".file-card").all()) {
+      const card = (await node.boundingBox())!;
+      expect(card.x).toBeGreaterThanOrEqual(zoom.x + zoom.width);
+      expect(card.y).toBeGreaterThanOrEqual(toggle.y + toggle.height);
+      expect(card.x + card.width).toBeLessThanOrEqual(box.x + box.width);
+      expect(card.y + card.height).toBeLessThanOrEqual(box.y + box.height);
+    }
+  }).toPass({ timeout: 5000 });
+  await page.waitForTimeout(500); // Let the move to the final position end.
   await page.screenshot({ path: "docs/screenshots/mcp-inline.png" });
   await page.getByRole("button", { name: "Dark host" }).click();
   await page.getByRole("button", { name: "Fullscreen" }).click();
   await expect(
     frame.getByRole("complementary", { name: "Features" }),
   ).toBeVisible();
+  await page.waitForTimeout(800); // Colours and position move to their new values.
   await page.screenshot({ path: "docs/screenshots/mcp-fullscreen-dark.png" });
 });

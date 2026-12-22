@@ -62,7 +62,7 @@ test("the graph shows every changed file and follows the links between them", as
   ).toBeVisible();
   // Each link says why it exists.
   await expect(
-    graph(page).getByText("calls /collections").first(),
+    graph(page).getByText("POST /collections").first(),
   ).toBeVisible();
   const usedBy = panel(page).getByRole("group", { name: "Used by" });
   await usedBy.getByRole("button", { name: "useCollections.ts" }).click();
@@ -163,7 +163,10 @@ test("the diff shows comments in place, both sides, and the feature of each part
   page,
 }) => {
   await page.getByRole("button", { name: "Start reviewing" }).click();
-  await card(page, "api/app.py, Modified").click();
+  await page
+    .getByRole("complementary", { name: "Features" })
+    .getByRole("button", { name: "app.py", exact: true })
+    .click();
   // This file belongs to two features, so each part of the diff names its own.
   await expect(panel(page)).toContainText("Create a collection");
   await expect(panel(page)).toContainText("Retire the local save button");

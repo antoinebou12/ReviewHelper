@@ -107,7 +107,8 @@ function App() {
       return;
     }
     setReview(data);
-    setView("overview");
+    // The chat card shows the graph, so expanding it should keep the graph.
+    setView(embedded ? "review" : "overview");
     setFeatureId(null);
     setPath(null);
     setDone([]);
@@ -356,7 +357,7 @@ function App() {
       </a>
       <header className="top">
         {!embedded && (
-          <a className="brand" href="/">
+          <a className="brand" href="/" aria-label="Review Helper">
             <Waypoints size={20} /> <span>Review Helper</span>
           </a>
         )}
@@ -548,7 +549,7 @@ function App() {
               </ul>
             </aside>
           )}
-          <div className="canvas">
+          <div className="canvas" role="group" aria-label="Change graph">
             <ChangeGraph
               review={review}
               edges={edges}

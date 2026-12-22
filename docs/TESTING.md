@@ -20,11 +20,13 @@ npm ci && npm run build
 npx playwright test
 ```
 
-Playwright starts the server and covers:
+Playwright starts its own server on port 8010, with its own database, and covers:
 
-- **Navigation:** sections, search, keyboard (`/`, `J`, `K`).
-- **Diagrams:** every diagram type, the file scopes and SVG export.
-- **Diffs and comments:** split diffs, hunk-split files, Markdown comment safety.
+- **Overview:** the charts and hints lead to the right files.
+- **Graph:** every changed file, link labels, dragging, features and unchanged files.
+- **Review flow:** keyboard (`/`, `J`, `K`, `R`, `Esc`), saved progress and completion.
+- **Diffs and comments:** split diffs, files shared by features, Markdown comment safety.
+- **WebMCP:** the page's tools, with a stand-in and in a Chromium that supports them.
 - **Layouts:** light and dark themes with axe accessibility checks, and the mobile layout.
 - **MCP App:** inside a test host, including the compact card, fullscreen and chat messages.
 - **Live host:** the `/mcp-preview` host against the real MCP endpoint.

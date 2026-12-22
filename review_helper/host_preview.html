@@ -139,7 +139,7 @@
           log(`tools/call open_review → ${result.content?.[0]?.text?.length ?? 0} characters for the model`);
           const summary = result.structuredContent;
           document.getElementById("reply").textContent = summary
-            ? `I opened “${summary.title}”: ${summary.sections?.length ?? 0} feature sections across ${summary.file_count ?? summary.files ?? "the"} changed files. Pick a section in the map and I'll read only that part.`
+            ? `I opened “${summary.title}”: ${summary.sections?.length ?? 0} features across ${summary.file_count ?? summary.files ?? "the"} changed files. Pick a file in the graph and I'll read only the feature it belongs to.`
             : "";
           send({ method: "ui/notifications/tool-result", params: result });
         } catch (error) {

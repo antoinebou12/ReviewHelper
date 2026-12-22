@@ -1,16 +1,16 @@
 # Review Helper
 
-**Review a pull request by feature, not by file.** Review Helper turns a GitHub, GitLab,
-Bitbucket or Azure DevOps pull request into a few feature sections. Each section comes with
-a map of the project that shows what was added, changed or deleted, plus the original diff
-and the reviewers' comments. It runs as a web app and as an
+**See a pull request as one graph, and review it file by file.** Review Helper turns a GitHub,
+GitLab, Bitbucket or Azure DevOps pull request into an interactive graph of every changed file
+and the links between them. Click a file to read its diff and comments, mark it reviewed, and
+move on to the next. It runs as a web app and as an
 [MCP App](https://github.com/modelcontextprotocol/ext-apps), so the same view opens inside
 Claude, ChatGPT or any MCP host that supports apps.
 
 [![CI](https://github.com/antoinebou12/ReviewHelper/actions/workflows/ci.yml/badge.svg)](https://github.com/antoinebou12/ReviewHelper/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-![A pull request split into feature sections, with the project map](docs/screenshots/overview.png)
+![Every changed file as a card, linked to the files it uses](docs/screenshots/graph.png)
 
 > Open source, self-hosted and model-agnostic. The calling chat model does the reasoning;
 > Review Helper needs no AI key of its own.
@@ -28,34 +28,23 @@ table and its test. Within a section, files read foundations first. See
 
 | | |
 | --- | --- |
-| **Feature sections** | Sections cross UI, API, data and tests. One file can be split **by hunk** across sections; each hunk has exactly one owner. |
-| **Diagrams with content only** | Topology, C4 containers, use cases, sequence, class, data model (SQL/ORM) and a test map. A type appears only when the section has something to draw. |
-| **Change colours** | Green added, yellow modified, red deleted, plus symbols and labels for colour-blind readers. |
-| **Nearby files** | Unchanged files the change imports, links to or is named after. Each card says why it is shown. |
-| **Original evidence** | Unified or side-by-side diffs, provider comments with safe Markdown, and linked Jira issues. |
+| **Overview** | Charts for progress, the biggest changes, where they land, and the files worth a closer look. |
+| **Change graph** | Every changed file, linked to what it uses. Drag, zoom, or pick a feature to focus on it. |
+| **Links in any language** | Imports are resolved exactly. Other links come from paths, routes and distinctive names, and are drawn dashed because they are inferred. |
+| **File panel** | Unified or side-by-side diff, comments in place, and what the file uses or is used by. |
+| **Progress** | Reviewed files light up in the graph. Keys: `J` next, `K` previous, `R` reviewed, `Esc` close, `/` open a link. |
 | **Providers** | GitHub, GitLab, Bitbucket, Azure DevOps. Public URLs work without a token; private repos use tokens or GitHub / Microsoft Entra sign-in. |
-| **MCP** | Tools, prompts, resources, a review skill, and an MCP App with a compact chat card and a fullscreen workspace. |
+| **AI agents** | MCP tools, a review skill and a chat app. In browsers with experimental WebMCP support, the page offers its own tools too. |
 | **API** | REST with OpenAPI, Swagger UI at `/docs` and ReDoc at `/redoc`. |
 
-<table>
-<tr>
-<td><img src="docs/screenshots/usecase.png" alt="Use case diagram: each section as a feature"></td>
-<td><img src="docs/screenshots/sequence.png" alt="Sequence diagram of one section"></td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/data-model.png" alt="Data model diagram from SQL and ORM changes"></td>
-<td><img src="docs/screenshots/tests.png" alt="Test map: changed code and the tests that cover it"></td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/split-diff.png" alt="Side-by-side diff of one section"></td>
-<td><img src="docs/screenshots/hunk-split.png" alt="A file split by hunk between two sections"></td>
-</tr>
-</table>
+| Overview | One file, dark theme |
+| --- | --- |
+| ![Overview with progress and charts](docs/screenshots/overview.png) | ![A file with its links and diff](docs/screenshots/file-dark.png) |
 
 ### Inside a chat
 
-The MCP App opens as a compact card with the map first. **Expand** asks the host for
-fullscreen, and **Ask to review** posts a section-scoped request into the chat.
+The MCP App opens as a compact card with the graph. **Expand** asks the host for fullscreen,
+and **Ask to review** posts a review request into the chat.
 
 | Inline card | Fullscreen, dark host |
 | --- | --- |
@@ -132,10 +121,10 @@ Use Docker, [Vercel](https://vercel.com/docs/frameworks/backend/fastapi), or
 ## Project layout
 
 ```text
-review_helper/   FastAPI app, MCP server, provider importers, hunk ownership, linter
+review_helper/   FastAPI app, MCP server, provider importers, file linking, linter
 ui/              React + TypeScript viewer (one bundle for the web app and the MCP App)
 tests/           pytest: unit, API, MCP protocol, live providers
-e2e/             Playwright: workspace, diagrams, MCP App host
+e2e/             Playwright: workspace, WebMCP, MCP App host
 docs/            Research notes, deployment, MCP and testing guides, screenshots
 ```
 

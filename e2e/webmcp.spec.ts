@@ -52,12 +52,16 @@ for (const api of ["toolManager", "modelContext"] as const)
     ).rejects.toThrow("nope.py is not a changed file");
   });
 
-test.describe("in a browser that supports WebMCP", () => {
-  test.use({
-    launchOptions: { args: ["--enable-features=WebMCPTesting,WebMCP"] },
+test("a browser with WebMCP registers the tools for real", async ({
+  playwright,
+  baseURL,
+}) => {
+  const browser = await playwright.chromium.launch({
+    args: ["--enable-features=WebMCPTesting,WebMCP"],
   });
-  test("the tools are registered for real", async ({ page }) => {
-    await page.goto("/");
+  try {
+    const page = await browser.newPage();
+    await page.goto(baseURL!);
     await expect(
       page.getByRole("heading", { name: "Give saved articles a home" }),
     ).toBeVisible();
@@ -75,5 +79,7 @@ test.describe("in a browser that supports WebMCP", () => {
       "open_pull_request",
       "read_file_change",
     ]);
-  });
+  } finally {
+    await browser.close();
+  }
 });
